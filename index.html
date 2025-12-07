@@ -1,0 +1,1451 @@
+import React, { useState, useRef, useEffect } from "react";
+import {
+  Plus,
+  Trash2,
+  Download,
+  Copy,
+  Printer,
+  Calculator,
+  MapPin,
+  Phone,
+  Mail,
+  Edit2,
+  Check,
+  X,
+  Wrench,
+  Camera,
+  Image as ImageIcon,
+  User,
+  Lock,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Send,
+  PenTool,
+  Eraser,
+  RefreshCw,
+  Save,
+  Store,
+  FileText,
+} from "lucide-react";
+
+// --- CONFIGURATION SÉCURITÉ ---
+const ARCHIVE_EMAIL = "happytroc1785@gmail.com";
+
+// --- CONFIGURATION MAGASINS ---
+const STORES = [
+  {
+    id: "niort",
+    name: "HappyTROC Niort",
+    address: "16 Rue Martin Luther King",
+    zip: "79000",
+    city: "Niort",
+    phone: "05 86 58 01 50",
+    email: "niort@happy-troc.com",
+    siret: "888 888 888 00012", // Exemple
+  },
+  {
+    id: "larochelle",
+    name: "HappyTROC La Rochelle",
+    address: "21 Rue du 8 Mai (Zac Beaulieu Est)",
+    zip: "17138",
+    city: "Puilboreau",
+    phone: "05 46 35 37 61",
+    email: "puilboreau@happy-troc.com",
+    siret: "777 777 777 00012",
+  },
+  {
+    id: "sables",
+    name: "HappyTROC Les Sables d'Olonne",
+    address: "54 Rue Roberval (Zac Puits Rochais)",
+    zip: "85180",
+    city: "Les Sables-d'Olonne",
+    phone: "02 51 23 11 50",
+    email: "lessablesdolonne@happy-troc.com",
+    siret: "999 999 999 00012",
+  },
+];
+
+// --- TEXTE DES CONDITIONS GÉNÉRALES (À ADAPTER) ---
+const TERMS_CONTENT = `
+CONDITIONS GÉNÉRALES D'ACHAT ET DE DÉPÔT-VENTE
+
+ARTICLE 1 - OBJET DU CONTRAT
+Le présent contrat a pour objet de définir les conditions dans lesquelles le magasin HappyTROC accepte d'acheter ferme ou de recevoir en dépôt-vente les articles désignés au recto.
+
+ARTICLE 2 - DÉCLARATION DU VENDEUR / DÉPOSANT
+Le client déclare sur l'honneur être le propriétaire légitime des objets présentés et que ceux-ci ne proviennent d'aucune activité illicite. Il garantit que les biens sont libres de tout gage ou nantissement. Une pièce d'identité en cours de validité est obligatoire pour toute transaction.
+
+ARTICLE 3 - ACHAT CASH
+Dans le cas d'un achat cash, le transfert de propriété est immédiat dès le paiement du prix convenu. Le paiement s'effectue par chèque ou virement selon la législation en vigueur pour les montants supérieurs aux plafonds légaux d'espèces.
+
+ARTICLE 4 - DÉPÔT-VENTE
+4.1 Mandat : Le déposant donne mandat exclusif au magasin pour vendre les objets déposés pour une durée initiale de 60 jours.
+4.2 Prix et Commission : Le prix de vente affiché inclut la commission du magasin. La commission est calculée selon les barèmes affichés en magasin (50% jusqu'à 100€, 45% de 100 à 800€, 40% au-delà).
+4.3 Baisse de prix : Le magasin se réserve le droit de proposer des promotions ou des baisses de prix après 30 jours d'exposition sans vente, dans la limite de 20% du prix initial.
+
+ARTICLE 5 - TRANSPORT ET DÉBARRAS
+Les frais de transport et de débarras indiqués au recto sont à la charge du client. Ils sont déductibles du montant de l'achat cash ou du premier règlement en cas de dépôt-vente. En cas d'invendus ou de reprise des objets par le déposant, ces frais restent acquis au magasin.
+
+ARTICLE 6 - RESPONSABILITÉ ET ASSURANCE
+Les objets déposés sont assurés par le magasin contre le vol et l'incendie. En cas de sinistre, l'indemnisation se fera sur la base du prix "Net Vendeur" convenu, déduction faite de la commission théorique du magasin.
+
+ARTICLE 7 - PROTECTION DES DONNÉES
+Les informations recueillies sont nécessaires pour le traitement de la transaction et la tenue du livre de police obligatoire. Elles font l'objet d'un traitement informatique et sont destinées exclusivement à la gestion administrative et commerciale de HappyTROC.
+
+ARTICLE 8 - LITIGES
+En cas de litige, les tribunaux compétents seront ceux du ressort du siège social du magasin.
+`;
+
+const CONTEXTS = [
+  "Estimation à domicile",
+  "Estimation sur photos",
+  "Estimation par e-mail",
+];
+
+const STATUS_OPTIONS = [
+  {
+    id: "sell",
+    label: "À vendre",
+    color: "bg-blue-100 text-blue-800 border-blue-300",
+  },
+  {
+    id: "clear",
+    label: "À débarrasser",
+    color: "bg-red-100 text-red-800 border-red-300",
+  },
+];
+
+export default function App() {
+  // --- STATE APP ---
+  const [currentStore, setCurrentStore] = useState(STORES[0]);
+  const [client, setClient] = useState({
+    firstName: "",
+    lastName: "",
+    address: "",
+    phone: "",
+    email: "",
+    context: CONTEXTS[0],
+    collaborator: "",
+  });
+  const [items, setItems] = useState([]);
+
+  const [printMode, setPrintMode] = useState("pro");
+  const [globalNotes, setGlobalNotes] = useState("");
+
+  const [finalChoices, setFinalChoices] = useState({
+    cash: false,
+    depot: false,
+    transport: false,
+    debarras: false,
+  });
+
+  const [newItem, setNewItem] = useState({
+    name: "",
+    sellPrice: "",
+    transportCost: "",
+    status: "sell",
+    dismantle: false,
+    photo: null,
+  });
+
+  const [autoSaveMsg, setAutoSaveMsg] = useState("");
+
+  // --- STATE & REFS SIGNATURE ---
+  const canvasRef = useRef(null);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [signatureData, setSignatureData] = useState(null);
+
+  const fileInputRef = useRef(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editValues, setEditValues] = useState({});
+
+  // --- SAUVEGARDE AUTOMATIQUE ---
+  useEffect(() => {
+    const savedData = localStorage.getItem("happyEstimateDataV17");
+    if (savedData) {
+      try {
+        const parsed = JSON.parse(savedData);
+        setClient(
+          parsed.client || {
+            firstName: "",
+            lastName: "",
+            address: "",
+            phone: "",
+            email: "",
+            context: CONTEXTS[0],
+            collaborator: "",
+          }
+        );
+        setItems(parsed.items || []);
+        setGlobalNotes(parsed.globalNotes || "");
+        setFinalChoices(
+          parsed.finalChoices || {
+            cash: false,
+            depot: false,
+            transport: false,
+            debarras: false,
+          }
+        );
+        if (parsed.signatureData) setSignatureData(parsed.signatureData);
+        if (parsed.storeId) {
+          const foundStore = STORES.find((s) => s.id === parsed.storeId);
+          if (foundStore) setCurrentStore(foundStore);
+        }
+      } catch (e) {
+        console.error("Erreur chargement sauvegarde", e);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const dataToSave = {
+      client,
+      items,
+      globalNotes,
+      finalChoices,
+      signatureData,
+      storeId: currentStore.id,
+    };
+    localStorage.setItem("happyEstimateDataV17", JSON.stringify(dataToSave));
+  }, [client, items, globalNotes, finalChoices, signatureData, currentStore]);
+
+  // --- CALCULS ---
+  const calculateCash = (sellPrice) => {
+    if (!sellPrice || isNaN(sellPrice)) return 0;
+    return parseFloat(sellPrice) / 2.9;
+  };
+
+  const calculateDepotNet = (sellPrice) => {
+    if (!sellPrice || isNaN(sellPrice)) return 0;
+    let price = parseFloat(sellPrice);
+    let commission = 0;
+    const tranche1 = Math.min(price, 100);
+    commission += tranche1 * 0.5;
+    if (price > 100) {
+      const tranche2 = Math.min(price - 100, 700);
+      commission += tranche2 * 0.45;
+    }
+    if (price > 800) {
+      const tranche3 = price - 800;
+      commission += tranche3 * 0.4;
+    }
+    return price - commission;
+  };
+
+  // --- GENERATEUR D'EXPORT ---
+  const generateExportData = (separator = ";", customItems = null) => {
+    const itemsList = customItems || items;
+
+    let data = "";
+    data += `DOSSIER D'ESTIMATION HAPPYTROC${separator}\n`;
+    data += `DATE${separator}${new Date().toLocaleDateString("fr-FR")}\n`;
+    data += `MAGASIN${separator}${currentStore.name} (${currentStore.city})\n`;
+    data += `COLLABORATEUR${separator}${
+      client.collaborator || "Non renseigné"
+    }\n`;
+    data += `CONTEXTE${separator}${client.context}\n\n`;
+
+    data += `INFORMATIONS CLIENT${separator}\n`;
+    data += `NOM${separator}${client.lastName} ${client.firstName}\n`;
+    data += `ADRESSE${separator}${client.address}\n`;
+    data += `TÉLÉPHONE${separator}${client.phone}\n`;
+    data += `EMAIL${separator}${client.email}\n\n`;
+
+    data += `OPTIONS RETENUES${separator}\n`;
+    data += `ACHAT CASH${separator}${finalChoices.cash ? "OUI" : "NON"}\n`;
+    data += `DEPOT VENTE${separator}${finalChoices.depot ? "OUI" : "NON"}\n`;
+    data += `TRANSPORT${separator}${finalChoices.transport ? "OUI" : "NON"}\n`;
+    data += `DEBARRAS${separator}${finalChoices.debarras ? "OUI" : "NON"}\n\n`;
+
+    data += `Désignation Article${separator}Photo${separator}Statut${separator}Démontage${separator}Prix Vente Estimé (€)${separator}Coût Transport (€)${separator}Proposition Achat Cash (€)${separator}Proposition Net Dépôt-Vente (€)\n`;
+
+    itemsList.forEach((item) => {
+      const row = [
+        item.name.replace(/;/g, ","),
+        item.photo ? "OUI" : "NON",
+        STATUS_OPTIONS.find((s) => s.id === item.status)?.label,
+        item.dismantle ? "OUI" : "NON",
+        item.sellPrice.toFixed(2).replace(".", ","),
+        item.transport.toFixed(2).replace(".", ","),
+        item.cashOffer.toFixed(2).replace(".", ","),
+        item.depotNet.toFixed(2).replace(".", ","),
+      ];
+      data += row.join(separator) + "\n";
+    });
+
+    data += `\n`;
+
+    const totalCash = itemsList.reduce((acc, i) => acc + i.cashOffer, 0);
+    const totalDepot = itemsList.reduce((acc, i) => acc + i.depotNet, 0);
+    const totalTransportSell = itemsList
+      .filter((i) => i.status === "sell")
+      .reduce((acc, i) => acc + i.transport, 0);
+    const totalTransportClear = itemsList
+      .filter((i) => i.status === "clear")
+      .reduce((acc, i) => acc + i.transport, 0);
+    const totalTransport = totalTransportSell + totalTransportClear;
+
+    data += `${separator}${separator}${separator}${separator}Transport (Vente) HT :${separator}${totalTransportSell
+      .toFixed(2)
+      .replace(".", ",")}${separator}${separator}${separator}\n`;
+    data += `${separator}${separator}${separator}${separator}Transport (Débarras) HT :${separator}${totalTransportClear
+      .toFixed(2)
+      .replace(".", ",")}${separator}${separator}${separator}\n`;
+    data += `${separator}${separator}${separator}${separator}TOTAL TRANSPORT (HT) :${separator}${totalTransport
+      .toFixed(2)
+      .replace(".", ",")}${separator}${totalCash
+      .toFixed(2)
+      .replace(".", ",")}${separator}${totalDepot
+      .toFixed(2)
+      .replace(".", ",")}\n`;
+
+    if (globalNotes) {
+      data += `\nNOTES${separator}${globalNotes.replace(
+        /(\r\n|\n|\r)/gm,
+        " "
+      )}\n`;
+    }
+
+    return data;
+  };
+
+  // --- ACTIONS ---
+  const handleReset = () => {
+    if (
+      window.confirm(
+        "Attention : Cela va effacer tout le dossier en cours pour démarrer un nouveau client. Êtes-vous sûr ?"
+      )
+    ) {
+      setClient({
+        firstName: "",
+        lastName: "",
+        address: "",
+        phone: "",
+        email: "",
+        context: CONTEXTS[0],
+        collaborator: "",
+      });
+      setItems([]);
+      setGlobalNotes("");
+      setFinalChoices({
+        cash: false,
+        depot: false,
+        transport: false,
+        debarras: false,
+      });
+      setSignatureData(null);
+      localStorage.removeItem("happyEstimateDataV17");
+    }
+  };
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setNewItem({ ...newItem, photo: reader.result });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const triggerFileInput = () => {
+    fileInputRef.current.click();
+  };
+
+  const addItem = () => {
+    if (!newItem.name) return;
+    const sellPrice = parseFloat(newItem.sellPrice) || 0;
+    const transport = parseFloat(newItem.transportCost) || 0;
+
+    const item = {
+      id: Date.now(),
+      name: newItem.name,
+      sellPrice: sellPrice,
+      transport: transport,
+      dismantle: newItem.dismantle,
+      photo: newItem.photo,
+      cashOffer: calculateCash(sellPrice),
+      depotNet: calculateDepotNet(sellPrice),
+      status: newItem.status,
+    };
+
+    const newItemsList = [...items, item];
+    setItems(newItemsList);
+    setNewItem({
+      name: "",
+      sellPrice: "",
+      transportCost: "",
+      status: "sell",
+      dismantle: false,
+      photo: null,
+    });
+    if (fileInputRef.current) fileInputRef.current.value = "";
+
+    // AUTO-COPY
+    const textData = generateExportData("\t", newItemsList);
+    navigator.clipboard
+      .writeText(textData)
+      .then(() => {
+        setAutoSaveMsg("Ajouté & Copié !");
+        setTimeout(() => setAutoSaveMsg(""), 3000);
+      })
+      .catch(() => {});
+  };
+
+  const deleteItem = (id) => {
+    setItems(items.filter((i) => i.id !== id));
+  };
+
+  const handleStartEdit = (item) => {
+    setEditingId(item.id);
+    setEditValues({
+      name: item.name,
+      sellPrice: item.sellPrice.toString(),
+      transportCost: item.transport.toString(),
+      status: item.status,
+      dismantle: item.dismantle,
+      photo: item.photo,
+    });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditValues({});
+  };
+
+  const handleSaveEdit = (id) => {
+    const sellPrice = parseFloat(editValues.sellPrice) || 0;
+    const transport = parseFloat(editValues.transportCost) || 0;
+    const updatedItems = items.map((item) => {
+      if (item.id === id) {
+        return {
+          ...item,
+          name: editValues.name,
+          sellPrice: sellPrice,
+          transport: transport,
+          status: editValues.status,
+          dismantle: editValues.dismantle,
+          photo: editValues.photo,
+          cashOffer: calculateCash(sellPrice),
+          depotNet: calculateDepotNet(sellPrice),
+        };
+      }
+      return item;
+    });
+    setItems(updatedItems);
+    setEditingId(null);
+  };
+
+  // --- HANDLERS SIGNATURE ---
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas) {
+      canvas.width = canvas.parentElement.offsetWidth;
+      canvas.height = 200;
+      const ctx = canvas.getContext("2d");
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#000000";
+    }
+  }, []);
+
+  const getCoordinates = (event) => {
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+    const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  const startDrawing = (e) => {
+    e.preventDefault();
+    setIsDrawing(true);
+    const { x, y } = getCoordinates(e);
+    const ctx = canvasRef.current.getContext("2d");
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+  const draw = (e) => {
+    e.preventDefault();
+    if (!isDrawing) return;
+    const { x, y } = getCoordinates(e);
+    const ctx = canvasRef.current.getContext("2d");
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+  const endDrawing = () => {
+    setIsDrawing(false);
+    setSignatureData(canvasRef.current.toDataURL());
+  };
+  const clearSignature = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setSignatureData(null);
+  };
+
+  // --- EXPORT ---
+  const handlePrintClient = () => {
+    setPrintMode("client");
+    setTimeout(() => window.print(), 100);
+  };
+  const handlePrintPro = () => {
+    setPrintMode("pro");
+    setTimeout(() => window.print(), 100);
+  };
+  const downloadCSV = () => {
+    const link = document.createElement("a");
+    link.setAttribute(
+      "href",
+      URL.createObjectURL(
+        new Blob(["\uFEFF" + generateExportData(";")], {
+          type: "text/csv;charset=utf-8;",
+        })
+      )
+    );
+    link.setAttribute(
+      "download",
+      `estimation_${client.lastName}_${new Date()
+        .toISOString()
+        .slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+  const copyToClipboard = () => {
+    navigator.clipboard
+      .writeText(generateExportData("\t"))
+      .then(() => alert("Données copiées !"));
+  };
+  const sendEmailArchive = () => {
+    window.location.href = `mailto:${ARCHIVE_EMAIL}?subject=${encodeURIComponent(
+      `Estimation - ${client.lastName}`
+    )}&body=${
+      encodeURIComponent(
+        "Veuillez trouver ci-dessous le récapitulatif.\n\nIMPORTANT : Les Conditions Générales de Vente (CGV) sont incluses dans le PDF que vous devez enregistrer et joindre à cet email.\n\n"
+      ) + generateExportData(" | ").replace(/\n/g, "%0D%0A")
+    }`;
+  };
+
+  // Totaux
+  const totalCash = items.reduce((acc, i) => acc + i.cashOffer, 0);
+  const totalDepot = items.reduce((acc, i) => acc + i.depotNet, 0);
+  const totalTransportSell = items
+    .filter((i) => i.status === "sell")
+    .reduce((acc, i) => acc + i.transport, 0);
+  const totalTransportClear = items
+    .filter((i) => i.status === "clear")
+    .reduce((acc, i) => acc + i.transport, 0);
+  const totalTransportHT = totalTransportSell + totalTransportClear;
+  const transportVAT = totalTransportHT * 0.2;
+  const totalTransportTTC = totalTransportHT + transportVAT;
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-blue-900 font-sans pb-36 print:pb-0 print:bg-white">
+      {/* HEADER */}
+      <header className="bg-blue-900 text-white p-4 shadow-lg print:bg-white print:text-blue-900 print:shadow-none print:border-b-4 print:border-blue-900">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-black flex items-center gap-2 tracking-tight">
+              <Calculator className="w-8 h-8 text-orange-400" />
+              <span className="text-white">Happy</span>
+              <span className="text-orange-400">TROC</span>
+            </h1>
+            <div className="flex items-center gap-2">
+              <p className="text-blue-200 text-sm print:hidden">
+                Outil d'estimation professionnel
+              </p>
+              <div className="flex items-center gap-1 text-xs bg-green-600 text-white px-2 py-0.5 rounded-full print:hidden">
+                <Save size={10} /> Auto-Save
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-4 print:hidden">
+            <button
+              onClick={handleReset}
+              className="bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-2 px-4 rounded-lg flex items-center gap-2 shadow-sm transition-colors"
+            >
+              <RefreshCw size={14} /> RAZ Client
+            </button>
+          </div>
+          {/* INFO MAGASIN IMPRESSION */}
+          <div className="hidden print:block text-right leading-tight">
+            <h2 className="font-bold text-xl text-blue-900 uppercase mb-1">
+              {currentStore.name}
+            </h2>
+            <div className="text-sm text-gray-600 flex flex-col items-end">
+              <span className="flex items-center gap-1">
+                {currentStore.address}{" "}
+                <MapPin size={12} className="text-orange-500" />
+              </span>
+              <span>
+                {currentStore.zip} {currentStore.city}
+              </span>
+              <span className="flex items-center gap-1 font-medium mt-1">
+                {currentStore.phone}{" "}
+                <Phone size={12} className="text-orange-500" />
+              </span>
+              <span className="flex items-center gap-1">
+                {currentStore.email}{" "}
+                <Mail size={12} className="text-orange-500" />
+              </span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto p-4 space-y-6">
+        {/* INFO CLIENT */}
+        <section className="bg-white p-6 rounded-xl shadow-sm border border-blue-100 print:shadow-none print:border-0 print:p-0">
+          <div className="flex justify-between items-center mb-4 print:mb-4">
+            <h2 className="text-lg font-bold text-blue-900 uppercase border-b-2 border-orange-400 pb-1 inline-block">
+              Coordonnées Client
+            </h2>
+            <div className="text-sm text-slate-500 print:text-blue-900 font-medium">
+              Date: {new Date().toLocaleDateString("fr-FR")}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:gap-y-1 print:gap-x-4">
+            <div className="space-y-3 print:space-y-1">
+              <input
+                type="text"
+                placeholder="Nom"
+                value={client.lastName}
+                onChange={(e) =>
+                  setClient({ ...client, lastName: e.target.value })
+                }
+                className="w-full p-3 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-300 focus:border-orange-300 outline-none transition-all print:bg-transparent print:border-0 print:p-0 print:font-bold print:text-lg print:text-black"
+              />
+              <input
+                type="text"
+                placeholder="Prénom"
+                value={client.firstName}
+                onChange={(e) =>
+                  setClient({ ...client, firstName: e.target.value })
+                }
+                className="w-full p-3 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-300 focus:border-orange-300 outline-none transition-all print:bg-transparent print:border-0 print:p-0 print:text-black"
+              />
+            </div>
+            <div className="space-y-3 print:space-y-1">
+              <input
+                type="text"
+                placeholder="Adresse complète"
+                value={client.address}
+                onChange={(e) =>
+                  setClient({ ...client, address: e.target.value })
+                }
+                className="w-full p-3 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-300 focus:border-orange-300 outline-none transition-all print:bg-transparent print:border-0 print:p-0 print:text-black"
+              />
+              <div className="flex gap-3 print:gap-4">
+                <input
+                  type="tel"
+                  placeholder="Téléphone"
+                  value={client.phone}
+                  onChange={(e) =>
+                    setClient({ ...client, phone: e.target.value })
+                  }
+                  className="w-1/2 p-3 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-300 focus:border-orange-300 outline-none transition-all print:bg-transparent print:border-0 print:p-0 print:text-black"
+                />
+                <input
+                  type="email"
+                  placeholder="Email"
+                  value={client.email}
+                  onChange={(e) =>
+                    setClient({ ...client, email: e.target.value })
+                  }
+                  className="w-1/2 p-3 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-2 focus:ring-orange-300 focus:border-orange-300 outline-none transition-all print:bg-transparent print:border-0 print:p-0 print:text-black"
+                />
+              </div>
+            </div>
+          </div>
+          <div className="mt-6 print:mt-4 flex flex-col md:flex-row gap-4 items-end">
+            <div className="w-full md:w-1/2">
+              <label className="text-xs text-blue-600 font-bold uppercase block mb-2 print:hidden">
+                Contexte de l'estimation
+              </label>
+              <select
+                className="w-full p-3 border border-slate-200 rounded-lg bg-white focus:ring-2 focus:ring-orange-300 outline-none print:hidden font-medium text-blue-900"
+                value={client.context}
+                onChange={(e) =>
+                  setClient({ ...client, context: e.target.value })
+                }
+              >
+                {CONTEXTS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <div className="hidden print:block text-sm font-medium text-white bg-blue-900 inline-block px-3 py-1 rounded-full uppercase text-xs">
+                {client.context}
+              </div>
+            </div>
+            <div className="w-full md:w-1/2">
+              <label className="text-xs text-blue-600 font-bold uppercase block mb-2 print:hidden">
+                Collaborateur
+              </label>
+              <div className="relative">
+                <User
+                  className="absolute left-3 top-3 text-slate-400 print:hidden"
+                  size={18}
+                />
+                <input
+                  type="text"
+                  placeholder="Nom du collaborateur"
+                  className="w-full p-3 pl-10 border border-slate-200 rounded-lg bg-white focus:ring-2 focus:ring-orange-300 outline-none print:hidden font-medium text-blue-900"
+                  value={client.collaborator}
+                  onChange={(e) =>
+                    setClient({ ...client, collaborator: e.target.value })
+                  }
+                />
+                <div className="hidden print:block text-sm font-medium text-slate-700 border border-slate-200 px-3 py-1 rounded">
+                  <span className="text-slate-500 text-xs uppercase mr-2">
+                    Collaborateur:
+                  </span>
+                  {client.collaborator || "Non renseigné"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* AJOUT ARTICLE */}
+        <section className="bg-white p-6 rounded-xl shadow-md border-l-8 border-orange-400 print:hidden ring-1 ring-slate-100 relative">
+          <h2 className="text-lg font-bold text-blue-900 mb-6 flex items-center gap-2 uppercase">
+            <div className="bg-orange-100 p-1 rounded-lg">
+              <Plus className="w-5 h-5 text-orange-500" />
+            </div>
+            Ajouter un article
+          </h2>
+          {autoSaveMsg && (
+            <div className="absolute top-4 right-4 bg-green-100 border border-green-300 text-green-800 px-3 py-1 rounded-full text-xs font-bold animate-pulse flex items-center gap-1">
+              <Check size={12} /> {autoSaveMsg}
+            </div>
+          )}
+          {newItem.photo && (
+            <div className="mb-4 relative inline-block group">
+              <img
+                src={newItem.photo}
+                alt="Preview"
+                className="h-32 w-32 object-cover rounded-lg shadow-sm border-2 border-orange-200"
+              />
+              <button
+                onClick={() => setNewItem({ ...newItem, photo: null })}
+                className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-md hover:bg-red-600"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+            <div className="md:col-span-3">
+              <label className="text-xs font-bold text-blue-600 uppercase block mb-1">
+                Désignation
+              </label>
+              <input
+                type="text"
+                className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-orange-400 outline-none transition-all"
+                placeholder="Ex: Commode Louis Philippe"
+                value={newItem.name}
+                onChange={(e) =>
+                  setNewItem({ ...newItem, name: e.target.value })
+                }
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-blue-600 uppercase block mb-1">
+                Statut
+              </label>
+              <select
+                className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-orange-400 outline-none text-sm font-medium text-blue-900 transition-all"
+                value={newItem.status}
+                onChange={(e) =>
+                  setNewItem({ ...newItem, status: e.target.value })
+                }
+              >
+                {STATUS_OPTIONS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-blue-600 uppercase block mb-1 truncate">
+                Prix Vente Est. (€)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-orange-400 outline-none font-mono font-bold text-blue-900 transition-all"
+                placeholder="0"
+                value={newItem.sellPrice}
+                onChange={(e) =>
+                  setNewItem({ ...newItem, sellPrice: e.target.value })
+                }
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label className="text-xs font-bold text-blue-600 uppercase block mb-1 truncate">
+                Transport & Démontage
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-orange-400 outline-none font-mono font-bold text-blue-900 transition-all"
+                  placeholder="Prix Transp."
+                  value={newItem.transportCost}
+                  onChange={(e) =>
+                    setNewItem({ ...newItem, transportCost: e.target.value })
+                  }
+                />
+                <button
+                  onClick={() =>
+                    setNewItem({ ...newItem, dismantle: !newItem.dismantle })
+                  }
+                  className={`p-3 rounded-lg border transition-all flex flex-col items-center justify-center w-14 ${
+                    newItem.dismantle
+                      ? "bg-orange-100 border-orange-400 text-orange-600"
+                      : "bg-slate-50 border-slate-300 text-slate-400 hover:border-orange-300"
+                  }`}
+                  title="Démontage nécessaire ?"
+                >
+                  <Wrench size={20} />
+                </button>
+              </div>
+            </div>
+            <div className="md:col-span-1">
+              <input
+                type="file"
+                accept="image/*"
+                ref={fileInputRef}
+                className="hidden"
+                onChange={handleImageUpload}
+              />
+              <button
+                onClick={triggerFileInput}
+                className={`w-full p-3 border rounded-lg flex justify-center items-center transition-all ${
+                  newItem.photo
+                    ? "bg-green-100 border-green-400 text-green-700"
+                    : "bg-slate-50 border-slate-300 text-slate-400 hover:border-orange-300"
+                }`}
+                title="Ajouter une photo"
+              >
+                <Camera size={24} />
+              </button>
+            </div>
+            <div className="md:col-span-1">
+              <button
+                onClick={addItem}
+                disabled={!newItem.name}
+                className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-slate-300 text-white p-3 rounded-lg shadow-sm hover:shadow-md flex justify-center items-center transition-all"
+              >
+                <Plus size={24} strokeWidth={3} />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* LISTE */}
+        <section className="bg-white rounded-xl shadow-sm border border-blue-100 overflow-hidden print:border-0 print:shadow-none mt-8">
+          <div className="p-4 border-b border-blue-100 bg-blue-50 flex justify-between items-center print:bg-white print:border-b-2 print:border-blue-900 print:px-0">
+            <h3 className="font-bold text-blue-900 uppercase">
+              {printMode === "client"
+                ? "Liste des articles"
+                : "Détail chiffré de l'estimation"}
+            </h3>
+            <div className="print:hidden text-xs font-bold px-2 py-1 rounded bg-slate-200 text-slate-600">
+              Mode actuel: {printMode === "client" ? "CLIENT" : "PRO"}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left border-collapse">
+              <thead className="bg-blue-100 text-blue-800 font-bold uppercase text-xs print:bg-slate-100 print:text-black print:border-b print:border-slate-300">
+                <tr>
+                  <th className="p-4 w-16">Photo</th>
+                  <th className="p-4">Article</th>
+                  <th className="p-4">Statut</th>
+                  <th
+                    className={`p-4 text-right ${
+                      printMode === "client" ? "print:hidden" : ""
+                    }`}
+                  >
+                    Prix Vente
+                  </th>
+                  <th
+                    className={`p-4 text-right ${
+                      printMode === "client" ? "print:hidden" : ""
+                    }`}
+                  >
+                    Transport / Dém.
+                  </th>
+                  <th
+                    className={`p-4 text-right bg-orange-50 text-orange-800 print:bg-transparent print:text-black ${
+                      printMode === "client" ? "print:hidden" : ""
+                    }`}
+                  >
+                    Offre Cash
+                  </th>
+                  <th
+                    className={`p-4 text-right bg-blue-50 text-blue-800 print:bg-transparent print:text-black ${
+                      printMode === "client" ? "print:hidden" : ""
+                    }`}
+                  >
+                    Net Dépôt
+                  </th>
+                  <th className="p-4 text-center print:hidden w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-blue-50 print:divide-slate-200">
+                {items.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan="8"
+                      className="p-8 text-center text-slate-400 italic bg-slate-50"
+                    >
+                      Aucun article ajouté.
+                    </td>
+                  </tr>
+                )}
+                {items.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-blue-50 transition-colors print:hover:bg-white group break-inside-avoid"
+                  >
+                    {editingId === item.id ? (
+                      <>
+                        <td className="p-2 text-center text-slate-400">
+                          <ImageIcon size={20} className="mx-auto" />
+                        </td>
+                        <td className="p-2">
+                          <input
+                            type="text"
+                            className="w-full p-1 border rounded focus:ring-orange-400 outline-none"
+                            value={editValues.name}
+                            onChange={(e) =>
+                              setEditValues({
+                                ...editValues,
+                                name: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="p-2">
+                          <select
+                            className="w-full p-1 border rounded focus:ring-orange-400 outline-none text-xs"
+                            value={editValues.status}
+                            onChange={(e) =>
+                              setEditValues({
+                                ...editValues,
+                                status: e.target.value,
+                              })
+                            }
+                          >
+                            {STATUS_OPTIONS.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-2 text-right">
+                          <input
+                            type="number"
+                            min="0"
+                            className="w-20 p-1 border rounded focus:ring-orange-400 outline-none text-right font-mono"
+                            value={editValues.sellPrice}
+                            onChange={(e) =>
+                              setEditValues({
+                                ...editValues,
+                                sellPrice: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="p-2 text-right flex items-center justify-end gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            className="w-16 p-1 border rounded focus:ring-orange-400 outline-none text-right font-mono"
+                            value={editValues.transportCost}
+                            onChange={(e) =>
+                              setEditValues({
+                                ...editValues,
+                                transportCost: e.target.value,
+                              })
+                            }
+                          />
+                          <button
+                            onClick={() =>
+                              setEditValues({
+                                ...editValues,
+                                dismantle: !editValues.dismantle,
+                              })
+                            }
+                            className={`p-1 rounded ${
+                              editValues.dismantle
+                                ? "bg-orange-100 text-orange-600"
+                                : "bg-slate-100 text-slate-300"
+                            }`}
+                          >
+                            <Wrench size={16} />
+                          </button>
+                        </td>
+                        <td className="p-2 text-right bg-slate-100 text-slate-400">
+                          ...
+                        </td>
+                        <td className="p-2 text-right bg-slate-100 text-slate-400">
+                          ...
+                        </td>
+                        <td className="p-2 flex justify-center gap-1 print:hidden">
+                          <button
+                            onClick={() => handleSaveEdit(item.id)}
+                            className="p-1 bg-green-100 text-green-700 rounded hover:bg-green-200"
+                            title="Valider"
+                          >
+                            <Check size={16} />
+                          </button>
+                          <button
+                            onClick={handleCancelEdit}
+                            className="p-1 bg-red-100 text-red-700 rounded hover:bg-red-200"
+                            title="Annuler"
+                          >
+                            <X size={16} />
+                          </button>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="p-2 text-center">
+                          {item.photo ? (
+                            <img
+                              src={item.photo}
+                              alt="item"
+                              className="h-12 w-12 object-cover rounded mx-auto border border-slate-200 print:h-16 print:w-16"
+                            />
+                          ) : (
+                            <div className="h-12 w-12 rounded bg-slate-100 mx-auto flex items-center justify-center text-slate-300 print:border print:border-slate-200">
+                              <ImageIcon size={20} />
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-4 font-bold text-blue-900 align-middle">
+                          {item.name}
+                        </td>
+                        <td className="p-4 align-middle">
+                          <span
+                            className={`px-2 py-1 rounded-full text-xs font-bold border ${
+                              STATUS_OPTIONS.find((s) => s.id === item.status)
+                                ?.color
+                            } print:border-slate-300 print:bg-white print:text-black`}
+                          >
+                            {
+                              STATUS_OPTIONS.find((s) => s.id === item.status)
+                                ?.label
+                            }
+                          </span>
+                        </td>
+                        <td
+                          className={`p-4 text-right font-mono font-medium align-middle ${
+                            printMode === "client" ? "print:hidden" : ""
+                          }`}
+                        >
+                          {item.sellPrice.toFixed(2)} €
+                        </td>
+                        <td
+                          className={`p-4 text-right font-mono text-slate-500 align-middle ${
+                            printMode === "client" ? "print:hidden" : ""
+                          }`}
+                        >
+                          <div className="flex items-center justify-end gap-2">
+                            {item.transport > 0
+                              ? item.transport.toFixed(2) + " €"
+                              : "-"}
+                            {item.dismantle && (
+                              <Wrench
+                                size={16}
+                                className="text-orange-500"
+                                title="Démontage inclus"
+                              />
+                            )}
+                          </div>
+                        </td>
+                        <td
+                          className={`p-4 text-right font-bold font-mono text-orange-700 bg-orange-50/50 print:text-black print:bg-transparent align-middle ${
+                            printMode === "client" ? "print:hidden" : ""
+                          }`}
+                        >
+                          {item.cashOffer.toFixed(2)} €
+                        </td>
+                        <td
+                          className={`p-4 text-right font-bold font-mono text-blue-700 bg-blue-50/50 print:text-black print:bg-transparent align-middle ${
+                            printMode === "client" ? "print:hidden" : ""
+                          }`}
+                        >
+                          {item.depotNet.toFixed(2)} €
+                        </td>
+                        <td className="p-4 text-center print:hidden opacity-0 group-hover:opacity-100 transition-opacity flex justify-center gap-2 align-middle">
+                          <button
+                            onClick={() => handleStartEdit(item)}
+                            className="text-blue-400 hover:text-blue-600 transition-colors p-1 hover:bg-blue-100 rounded"
+                            title="Modifier"
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                          <button
+                            onClick={() => deleteItem(item.id)}
+                            className="text-red-400 hover:text-red-600 transition-colors p-1 hover:bg-red-100 rounded"
+                            title="Supprimer"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* RÉSUMÉ FINANCIER */}
+        <section className="space-y-6 break-inside-avoid mt-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 print:gap-8">
+            <div className="border-2 border-orange-400 bg-orange-50 p-5 rounded-xl flex justify-between items-center shadow-sm print:border-2 print:border-black print:bg-white print:shadow-none">
+              <div>
+                <h4 className="font-black text-orange-900 text-xl uppercase print:text-black">
+                  Proposition CASH
+                </h4>
+                <p className="text-sm text-orange-700 font-medium print:text-black italic">
+                  Paiement immédiat
+                </p>
+              </div>
+              <div className="text-3xl font-black text-orange-600 font-mono print:text-black">
+                {totalCash.toFixed(2)} €
+              </div>
+            </div>
+            <div className="border-2 border-blue-600 bg-blue-50 p-5 rounded-xl flex justify-between items-center shadow-sm print:border-2 print:border-black print:bg-white print:shadow-none">
+              <div>
+                <h4 className="font-black text-blue-900 text-xl uppercase print:text-black">
+                  Proposition DÉPÔT-VENTE
+                </h4>
+                <p className="text-sm text-blue-700 font-medium print:text-black italic">
+                  Net Vendeur estimé
+                </p>
+              </div>
+              <div className="text-3xl font-black text-blue-800 font-mono print:text-black">
+                {totalDepot.toFixed(2)} €
+              </div>
+            </div>
+          </div>
+
+          {totalTransportHT > 0 && (
+            <div className="bg-slate-100 border-l-4 border-slate-400 p-4 rounded-r-lg print:bg-white print:border-2 print:border-slate-800 print:rounded-lg">
+              <h4 className="font-bold text-slate-700 mb-3 uppercase flex items-center gap-2">
+                Coût des prestations de service
+              </h4>
+              <div className="flex flex-col gap-1 text-sm border-b border-slate-300 pb-2 mb-2">
+                {totalTransportSell > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">
+                      Transport (Articles à vendre) HT :
+                    </span>
+                    <span className="font-mono font-medium">
+                      {totalTransportSell.toFixed(2)} €
+                    </span>
+                  </div>
+                )}
+                {totalTransportClear > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">
+                      Transport (Débarras) HT :
+                    </span>
+                    <span className="font-mono font-medium">
+                      {totalTransportClear.toFixed(2)} €
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-2 mt-2 border-t border-slate-200">
+                  <span className="text-slate-600 font-bold">Total HT :</span>
+                  <span className="font-mono font-medium">
+                    {totalTransportHT.toFixed(2)} €
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">TVA (20%) :</span>
+                  <span className="font-mono font-medium">
+                    {transportVAT.toFixed(2)} €
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-between text-red-600 font-bold text-lg items-end">
+                <span className="uppercase text-sm">
+                  Total Prestations TTC à régler/déduire :
+                </span>
+                <span className="font-mono">
+                  - {totalTransportTTC.toFixed(2)} € TTC
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-2 italic">
+                * Ce montant sera déduit du paiement final cash ou du premier
+                règlement dépôt-vente.
+              </p>
+            </div>
+          )}
+          <div className="text-xs text-slate-500 mt-4 text-justify print:mt-8 print:text-xs">
+            <p>
+              Les prix sont donnés à titre indicatif sur la base des
+              informations fournies et peuvent varier selon l'état final
+              constaté en magasin par nos experts. Cette proposition est valable
+              15 jours.
+            </p>
+          </div>
+        </section>
+
+        {/* VALIDATION OPTIONS */}
+        <section className="mt-8 break-inside-avoid bg-white p-4 rounded-xl border border-blue-100 print:border-2 print:border-slate-300 print:shadow-none">
+          <h4 className="font-bold text-blue-900 uppercase mb-3 text-sm flex items-center gap-2 border-b pb-2">
+            <Check size={18} /> Validation des options retenues
+          </h4>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <label
+              className={`flex items-center gap-2 p-3 border rounded-lg cursor-pointer transition-colors ${
+                finalChoices.cash
+                  ? "bg-orange-50 border-orange-300 text-orange-900"
+                  : "hover:bg-slate-50 border-slate-200"
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="w-5 h-5 accent-orange-500 rounded"
+                checked={finalChoices.cash}
+                onChange={() =>
+                  setFinalChoices((prev) => ({ ...prev, cash: !prev.cash }))
+                }
+              />
+              <span className="font-bold text-sm">ACHAT CASH</span>
+            </label>
+            <label
+              className={`flex items-center gap-2 p-3 border rounded-lg cursor-pointer transition-colors ${
+                finalChoices.depot
+                  ? "bg-blue-50 border-blue-300 text-blue-900"
+                  : "hover:bg-slate-50 border-slate-200"
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="w-5 h-5 accent-blue-600 rounded"
+                checked={finalChoices.depot}
+                onChange={() =>
+                  setFinalChoices((prev) => ({ ...prev, depot: !prev.depot }))
+                }
+              />
+              <span className="font-bold text-sm">DÉPÔT-VENTE</span>
+            </label>
+            <label
+              className={`flex items-center gap-2 p-3 border rounded-lg cursor-pointer transition-colors ${
+                finalChoices.transport
+                  ? "bg-slate-100 border-slate-400 text-slate-900"
+                  : "hover:bg-slate-50 border-slate-200"
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="w-5 h-5 accent-slate-600 rounded"
+                checked={finalChoices.transport}
+                onChange={() =>
+                  setFinalChoices((prev) => ({
+                    ...prev,
+                    transport: !prev.transport,
+                  }))
+                }
+              />
+              <span className="font-bold text-sm">TRANSPORT</span>
+            </label>
+            <label
+              className={`flex items-center gap-2 p-3 border rounded-lg cursor-pointer transition-colors ${
+                finalChoices.debarras
+                  ? "bg-red-50 border-red-300 text-red-900"
+                  : "hover:bg-slate-50 border-slate-200"
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="w-5 h-5 accent-red-600 rounded"
+                checked={finalChoices.debarras}
+                onChange={() =>
+                  setFinalChoices((prev) => ({
+                    ...prev,
+                    debarras: !prev.debarras,
+                  }))
+                }
+              />
+              <span className="font-bold text-sm">DÉBARRAS</span>
+            </label>
+          </div>
+        </section>
+
+        {/* NOUVEAU PLACEMENT : MAGASIN & NOTES */}
+        <section className="mt-6 break-inside-avoid bg-white p-4 rounded-xl border border-blue-100 print:border-2 print:border-slate-300 print:shadow-none">
+          <h4 className="font-bold text-blue-900 uppercase mb-3 text-sm flex items-center gap-2 border-b pb-2">
+            <Edit2 size={18} /> Finalisation du dossier
+          </h4>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* SÉLECTEUR DE MAGASIN */}
+            <div>
+              <label className="text-xs font-bold text-blue-600 uppercase block mb-2 flex items-center gap-1">
+                <Store size={14} /> Magasin Contractant
+              </label>
+              <select
+                value={currentStore.id}
+                onChange={(e) =>
+                  setCurrentStore(STORES.find((s) => s.id === e.target.value))
+                }
+                className="w-full p-3 border border-slate-300 rounded-lg bg-slate-50 font-bold text-blue-900 focus:ring-2 focus:ring-orange-400 outline-none print:border-0 print:bg-transparent print:p-0 print:text-lg"
+              >
+                {STORES.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name}
+                  </option>
+                ))}
+              </select>
+              <div className="mt-2 text-xs text-slate-500 print:hidden">
+                {currentStore.address}, {currentStore.zip} {currentStore.city}
+              </div>
+            </div>
+
+            {/* NOTES & OBSERVATIONS */}
+            <div>
+              <label className="text-xs font-bold text-blue-600 uppercase block mb-2">
+                Notes & Observations
+              </label>
+              <textarea
+                className="w-full p-3 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-orange-400 outline-none print:border-slate-300 print:bg-white print:text-black resize-y text-sm"
+                rows="4"
+                placeholder="Accès difficile, 3ème étage, digicode..."
+                value={globalNotes}
+                onChange={(e) => setGlobalNotes(e.target.value)}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* SIGNATURE */}
+        <section className="break-inside-avoid mt-6 print:hidden">
+          <h4 className="font-bold text-blue-900 uppercase mb-2 flex items-center gap-2">
+            <PenTool size={20} /> Signature Client
+          </h4>
+          <div className="border-2 border-dashed border-blue-300 rounded-xl bg-slate-50 relative">
+            <canvas
+              ref={canvasRef}
+              onMouseDown={startDrawing}
+              onMouseMove={draw}
+              onMouseUp={endDrawing}
+              onMouseLeave={endDrawing}
+              onTouchStart={startDrawing}
+              onTouchMove={draw}
+              onTouchEnd={endDrawing}
+              className="w-full h-48 cursor-crosshair touch-none rounded-xl"
+            />
+            <button
+              onClick={clearSignature}
+              className="absolute top-2 right-2 p-2 bg-white text-red-500 rounded-full shadow hover:bg-red-50"
+              title="Effacer la signature"
+            >
+              <Eraser size={16} />
+            </button>
+            {!isDrawing && !signatureData && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400">
+                <span className="text-sm">
+                  Signez ici avec le doigt ou la souris
+                </span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* SIGNATURES PRINT */}
+        <section className="hidden print:flex justify-between mt-8 pt-4 border-t-2 border-blue-900 break-inside-avoid">
+          <div className="w-5/12 p-4 border border-slate-200 rounded relative">
+            <p className="font-bold text-blue-900 uppercase mb-4 text-sm">
+              Pour accord, le Client :
+            </p>
+            {signatureData ? (
+              <img
+                src={signatureData}
+                alt="Signature Client"
+                className="h-24 object-contain -ml-4"
+              />
+            ) : (
+              <div className="h-24 flex items-center justify-center text-slate-300 text-xs italic border-2 border-dashed border-slate-100 rounded">
+                (Signature Manuelle)
+              </div>
+            )}
+            <p className="text-xs italic text-slate-500 mt-2">
+              Mention "Bon pour accord" + Signature
+            </p>
+          </div>
+          <div className="w-5/12 bg-slate-50 p-4 border border-slate-200 rounded relative">
+            <p className="font-bold text-blue-900 uppercase mb-12 text-sm">
+              Pour {currentStore.name} :
+            </p>
+            <div className="absolute bottom-4 right-4 opacity-20 pointer-events-none">
+              <Calculator size={60} className="text-blue-900" />
+            </div>
+          </div>
+        </section>
+
+        {/* PAGE CONDITIONS GÉNÉRALES (Visible uniquement à l'impression, force un saut de page) */}
+        <section className="hidden print:block break-before-page p-8 font-sans text-xs text-justify leading-relaxed">
+          <h2 className="text-xl font-bold text-center mb-8 border-b-2 border-black pb-2">
+            CONDITIONS GÉNÉRALES DE VENTE ET DE DÉPÔT
+          </h2>
+
+          <div className="mb-4 whitespace-pre-wrap">{TERMS_CONTENT}</div>
+
+          <div className="mt-8 border-t border-slate-300 pt-4 flex justify-between text-[10px] text-slate-500">
+            <span>Document généré par HappyTROC Estimateur</span>
+            <span>Page 2/2</span>
+          </div>
+        </section>
+      </main>
+
+      {/* FOOTER */}
+      <div className="fixed bottom-0 left-10 right-30 bg-white border-t border-blue-100 p-4 shadow-[0_-5px_15px_rgba(0,0,0,0.1)] flex flex-wrap justify-center gap-3 print:hidden z-50">
+        <button
+          onClick={handlePrintClient}
+          className="flex items-center gap-2 bg-blue-900 text-white px-4 py-3 rounded-lg font-bold hover:bg-blue-800 transition-colors shadow-sm text-sm"
+        >
+          <EyeOff size={18} />
+        </button>
+        <button
+          onClick={handlePrintPro}
+          className="flex items-center gap-2 bg-slate-700 text-white px-4 py-3 rounded-lg font-bold hover:bg-slate-600 transition-colors shadow-sm text-sm"
+        >
+          <Eye size={18} />
+        </button>
+        <div className="w-px h-10 bg-slate-200 mx-2 hidden md:block"></div>
+        <button
+          onClick={sendEmailArchive}
+          className="flex items-center gap-2 bg-orange-100 text-orange-800 px-4 py-3 rounded-lg font-bold hover:bg-orange-200 transition-colors text-sm"
+        >
+          <Send size={18} />
+        </button>
+        <button
+          onClick={downloadCSV}
+          className="flex items-center gap-2 bg-slate-100 text-slate-600 px-4 py-3 rounded-lg font-bold hover:bg-slate-200 transition-colors text-sm"
+        >
+          <Download size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
